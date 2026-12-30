@@ -33,7 +33,7 @@ struct RequestResult {
     BankerInput stateAfter;
     SafetyResult safety;
 };
-
+SafetyResult checkSafety(const BankerInput& input);
 RequestResult requestResources(
     const BankerInput& input,
     std::size_t processIndex,
