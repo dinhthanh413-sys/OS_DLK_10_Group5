@@ -33,6 +33,7 @@
       std::size_t processIndex,
       const Vector& request
   );
+   ```
 - Tham số đầu vào:
   - input: trạng thái hiện tại (ResourceState) và ma trận max của hệ thống.
   - processIndex: chỉ số tiến trình gửi yêu cầu (đánh số từ 0).
@@ -49,14 +50,19 @@
   - Nếu safe == true: trả Granted, stateAfter = trial.
   - Nếu safe == false: hoàn tác trial (không ghi đè input), trả UnsafeState, stateAfter = input, safety.safeSequence = [].
 
+
 ## 3. Pseudocode
-### 3.1. Tính ma trận need và kiểm tra tính hợp lệ 
+### 3.1. Tính ma trận need và kiểm tra tính hợp lệ
 ```text
 n = input.state.allocation.size()
 m = input.state.available.size()
 
 if n == 0 or m == 0 or input.max.size() != n:
     return INVALID_INPUT
+if input.state.processIds.size() != n or input.state.resourceIds.size() != m:
+    return INVALID_INPUT
+
+need = Matrix(n, Vector(m, 0))
 
 for i = 0 .. n - 1:
     if input.state.allocation[i].size() != m or input.max[i].size() != m:
@@ -67,6 +73,7 @@ for i = 0 .. n - 1:
         if input.state.allocation[i][j] > input.max[i][j]:
             return INVALID_INPUT
         need[i][j] = input.max[i][j] - input.state.allocation[i][j]
+
 ```
 ### 3.2. Thuật toán an toàn 
 ```text
@@ -121,6 +128,7 @@ if safety.safe == true:
     return RequestResult{RequestStatus::Granted, trial, safety}
 else:
     # Hoàn tác: trả về trạng thái gốc input
+    safety.safeSequence = []
     return RequestResult{RequestStatus::UnsafeState, input, safety}
 ```
 
@@ -139,20 +147,23 @@ need = max - allocation: P0 = (0, 1), P1 = (0, 0)
 
 Expected Result: safe = true, safeSequence = [1, 0] (P1 -> P0).
 
-### 4.2. Ca Unsafe ( không có chuỗi an toàn, chưa chắc deadlock)
+### 4.2. Ca Unsafe (không có chuỗi an toàn, chưa chắc deadlock)
+- Tổng tài nguyên tham chiếu: `(3, 2)` (mọi hàng của `max` đều `<= (3, 2)`)
+- `available = (0, 1)`
+- `allocation`: `P0 = (2, 0)`, `P1 = (1, 1)` (tổng đang giữ `(3, 1)`, cộng `available` đúng `(3, 2)`)
+- `max`: `P0 = (3, 2)`, `P1 = (2, 2)`
+- `need = max - allocation`: `P0 = (1, 2)`, `P1 = (1, 1)`
+- Ở bước 1 với `work = (0, 1)`: `P0` thiếu tài nguyên loại 0 (`need[0][0] = 1 > work[0] = 0`), `P1` thiếu tài nguyên loại 1 (`need[1][1] = 1 > work[1] = 1`) → không tiến trình nào chạy được.
+- Expected Result: `safe = false`, `safeSequence = []`, `trace = []` (không kết luận deadlock ngay).
 
-available = (0, 0)
-allocation: P0 = (1, 0), P1 = (0, 1)
-max: P0 = (2, 1), P1 = (1, 2) → need: P0 = (1, 1), P1 = (1, 1)
-Không tiến trình nào thỏa need[i] <= work = (0, 0) ở bước 1.
-Expected Result: safe = false, safeSequence = [], trace = [] (không kết luận deadlock ngay).
 
-### 4.3. Các ca requestResources bị từ chối / hoàn tác
 
-ExceedsNeed: Trên ca 4.1, gọi requestResources(input, 1, {0, 1}) → request > need[1] = (0, 0) → status = ExceedsNeed, stateAfter = input.
-InsufficientAvailable: Trên ca 4.1, gọi requestResources(input, 0, {0, 1}) → request > available = (0, 0) → status = InsufficientAvailable, stateAfter = input.
-InvalidRequest: Gọi requestResources(input, 5, {0, 0}) hoặc request sai số chiều / có số âm → status = InvalidRequest, stateAfter = input.
-UnsafeState: Trạng thái hợp lệ và đủ available để cấp phát thử, nhưng checkSafety(trial).safe == false → hoàn tác, status = UnsafeState, stateAfter = input.
+### 4.3. Các ca `requestResources` (Granted, từ chối và hoàn tác)
+- **`Granted`:** Trên trạng thái `available = (1, 1)`, `allocation: P0 = (1, 0), P1 = (0, 1)`, `max: P0 = (2, 1), P1 = (1, 2)` (`need: P0 = (1, 1), P1 = (1, 1)`), gọi `requestResources(input, 0, {1, 0})`. Cấp phát thử thành `trial.available = (0, 1)`, `trial.allocation[0] = (2, 0)`. `checkSafety(trial)` cho `safe = true`, `safeSequence = [0, 1]` → giữ `trial`, `status = Granted`, `stateAfter = trial`.
+- **`UnsafeState` (cấp phát thử rồi hoàn tác):** Trên trạng thái `available = (1, 0)`, `allocation: P0 = (0, 0), P1 = (1, 0)`, `max: P0 = (1, 1), P1 = (2, 1)` (`need: P0 = (1, 1), P1 = (1, 1)`), gọi `requestResources(input, 1, {1, 0})`. Cấp phát thử thành `trial.available = (0, 0)`, `trial.allocation[1] = (2, 0)`. `checkSafety(trial)` cho `safe = false`, `safeSequence = []` → hoàn tác, `status = UnsafeState`, `stateAfter = input`.
+- **`ExceedsNeed`:** Trên ca 4.1, gọi `requestResources(input, 1, {0, 1})` → `request > need[1] = (0, 0)` → `status = ExceedsNeed`, `stateAfter = input`.
+- **`InsufficientAvailable`:** Trên ca 4.1, gọi `requestResources(input, 0, {0, 1})` → `request > available = (0, 0)` → `status = InsufficientAvailable`, `stateAfter = input`.
+- **`InvalidRequest`:** Gọi `requestResources(input, 5, {0, 0})` hoặc `request` sai số chiều / có số âm → `status = InvalidRequest`, `stateAfter = input`.
 
 ## 5. Ghi chú bàn giao 31/12/2026
 GHI CHÚ: chưa điền "Actual Result" vì chưa chạy code 
