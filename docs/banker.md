@@ -33,6 +33,21 @@
       std::size_t processIndex,
       const Vector& request
   );
+- Tham số đầu vào:
+  - input: trạng thái hiện tại (ResourceState) và ma trận max của hệ thống.
+  - processIndex: chỉ số tiến trình gửi yêu cầu (đánh số từ 0).
+  - request: vector số lượng tài nguyên từng loại mà tiến trình xin cấp thêm.
+- Giá trị trả về (RequestResult):
+  - status: Granted | InvalidRequest | ExceedsNeed | InsufficientAvailable | UnsafeState.
+  - stateAfter: trạng thái sau xử lý; nếu Granted là bản sao trial đã cập nhật, nếu bị từ chối hoặc hoàn tác thì giữ nguyên input.
+  - safety: kết quả checkSafety(trial) khi có bước cấp phát thử; nếu không cấp phát thử thì giữ trạng thái mặc định/rỗng (với safeSequence = [] khi safe == false).
+- Thứ tự kiểm tra & thống nhất với module Validation:
+  - Kiểm tra hợp lệ đầu vào (kích thước vector/ma trận, processIndex < n, không có số âm, allocation <= max, kích thước request == m, đồng nhất theo chuẩn Validation). Nếu sai → trả InvalidRequest, stateAfter = input.
+  - Kiểm tra request[j] <= need[processIndex][j] với mọi j. Nếu vi phạm → trả ExceedsNeed, stateAfter = input.
+  - Kiểm tra request[j] <= available[j] với mọi j. Nếu thiếu → trả InsufficientAvailable, stateAfter = input.
+  - Cấp phát thử trên bản sao trial (available -= request, allocation[processIndex] += request), rồi chạy checkSafety(trial):
+  - Nếu safe == true: trả Granted, stateAfter = trial.
+  - Nếu safe == false: hoàn tác trial (không ghi đè input), trả UnsafeState, stateAfter = input, safety.safeSequence = [].
 
 ## 3. Pseudocode
 ### 3.1. Tính ma trận need và kiểm tra tính hợp lệ 
