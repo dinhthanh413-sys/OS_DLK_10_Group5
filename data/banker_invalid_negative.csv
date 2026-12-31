@@ -1,0 +1,4 @@
+section,process_id,A,B
+AVAILABLE,,-1,2
+ALLOCATION,P0,1,0
+MAX,P0,2,1  
