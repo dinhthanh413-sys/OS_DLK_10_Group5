@@ -64,7 +64,8 @@ if(BUILD_TESTING)
         detection
         recovery
         csv
-    )
+        integration
+   )
         if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${TEST_NAME}.cpp")
             add_executable(test_${TEST_NAME}
                 tests/test_${TEST_NAME}.cpp
