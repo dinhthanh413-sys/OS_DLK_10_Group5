@@ -30,3 +30,19 @@ Available = (1,1)
 
 Kết quả mong đợi: an toàn, chuỗi P0 → P2 → P1.
 Lý do: P0 chạy được, Work = (2,1); P2 chạy được, Work = (3,2); P1 chạy được, Work = (3,3).
+
+## 5. Phác thảo cửa sổ
+```
+[ Banker ] [ Detection ] [ Recovery ]
+Số tiến trình [5]  Số loại tài nguyên [3]  [Tạo bảng]
+Available   | R0 | R1 | R2 |
+Allocation (bảng)        Max hoặc Request (bảng)
+[Import CSV] [Export CSV]                    [Chạy]
+Kết quả từng bước
+```
+
+## 6. Kết nối interface chung
+- Import: importBankerCSV, importDetectionCSV
+- Kiểm tra: validateBankerInput, validateDetectionInput
+- Detection: detectDeadlock; Export: exportDetectionCSV (chưa hiện thực)
+- Chờ tích hợp: checkSafety (banker.cpp), terminateProcess (recovery.cpp)
