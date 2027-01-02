@@ -187,14 +187,16 @@ private:
             const std::filesystem::path path(file.toStdWString());
             if (mode_ == Mode::Banker) {
                 const BankerInput in = importBankerCSV(path);
+                // Kiểm tra trước, dữ liệu sai thì giữ nguyên bảng.
+                if (!report(validateBankerInput(in))) return;
                 show(in.state, in.max);
-                if (report(validateBankerInput(in)))
-                    output_->appendPlainText("Đã nạp dữ liệu.");
+                output_->appendPlainText("Đã nạp dữ liệu.");
             } else {
                 const DetectionInput in = importDetectionCSV(path);
+                // Kiểm tra trước, dữ liệu sai thì giữ nguyên bảng.
+                if (!report(validateDetectionInput(in))) return;
                 show(in.state, in.request);
-                if (report(validateDetectionInput(in)))
-                    output_->appendPlainText("Đã nạp dữ liệu.");
+                output_->appendPlainText("Đã nạp dữ liệu.");
             }
         } catch (const std::exception &e) {
             output_->appendPlainText(QString("Lỗi: ") + e.what());
