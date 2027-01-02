@@ -1,3 +1,5 @@
+<img width="1513" height="748" alt="Screenshot 2027-01-01 121712" src="https://github.com/user-attachments/assets/5bf12a9e-e48f-4be4-ba32-2a1a3ef9ee54" />
+<img width="1486" height="773" alt="Screenshot 2027-01-02 113457" src="https://github.com/user-attachments/assets/61a5189e-7a0f-4cd3-a22c-dde257ec0a2f" />
 **Kết quả kiểm thử Deadlock Detection (02/01)**  
 - **Người thực hiện:** Nguyễn Hữu Cường  
 - **Mã nguồn:** nhánh `main`, commit `3887d64`  
