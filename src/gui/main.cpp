@@ -1,7 +1,10 @@
 #include "../csv/csv.h"
+#include "../core/banker.h"
 #include "../core/detection.h"
+#include "../core/recovery.h"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QHeaderView>
@@ -53,6 +56,12 @@ public:
         button(actions, "Import CSV", [this] { importCsv(); });
         button(actions, "Export CSV", [this] { exportCsv(); });
         actions->addStretch();
+        if (mode == Mode::Recovery) {
+            victim_ = new QComboBox;
+            actions->addWidget(new QLabel("Tiến trình cần kết thúc:"));
+            actions->addWidget(victim_);
+            button(actions, "Kết thúc tiến trình", [this] { terminateSelected(); });
+        }
         button(actions, "Chạy", [this] { run(); });
         layout->addLayout(actions);
 
@@ -71,6 +80,16 @@ private:
     QPlainTextEdit *output_;
     DetectionResult detection_;
     bool hasDetection_ = false;
+    SafetyResult safety_;
+    bool hasSafety_ = false;
+    RecoveryResult recovery_;
+    bool hasRecovery_ = false;
+    QComboBox *victim_ = nullptr;
+
+    void resetResults()
+    {
+        hasDetection_ = hasSafety_ = hasRecovery_ = false;
+    }
 
     static QSpinBox *spin(int value)
     {
@@ -93,7 +112,7 @@ private:
         auto *t = new QTableWidget;
         t->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
         connect(t, &QTableWidget::itemChanged, this,
-                [this] { hasDetection_ = false; });
+                [this] { resetResults(); });
         layout->addWidget(new QLabel(title));
         layout->addWidget(t, stretch);
         return t;
@@ -122,7 +141,8 @@ private:
         fill(available_, {"Available"}, r);
         fill(allocation_, p, r);
         fill(second_, p, r);
-        hasDetection_ = false;
+        resetResults();
+        if (victim_) victim_->clear();
         output_->clear();
     }
 
@@ -167,7 +187,8 @@ private:
         fill(available_, {"Available"}, r, {s.available});
         fill(allocation_, p, r, s.allocation);
         fill(second_, p, r, second);
-        hasDetection_ = false;
+        resetResults();
+        if (victim_) victim_->clear();
     }
 
     bool report(const ValidationResult &check)
@@ -205,20 +226,21 @@ private:
 
     void exportCsv()
     {
-        if (mode_ != Mode::Detection) {
-            output_->appendPlainText("Export cho khu vực này chưa được tích hợp.");
-            return;
-        }
-        if (!hasDetection_) {
-            output_->appendPlainText("Hãy bấm Chạy trước khi Export.");
+        const bool ready = mode_ == Mode::Banker      ? hasSafety_
+                         : mode_ == Mode::Detection ? hasDetection_
+                                                    : hasRecovery_;
+        if (!ready) {
+            output_->appendPlainText("Chưa có kết quả để Export.");
             return;
         }
         const QString file = QFileDialog::getSaveFileName(
             this, "Export CSV", "result.csv", "CSV (*.csv)");
         if (file.isEmpty()) return;
         try {
-            exportDetectionCSV(detection_,
-                               std::filesystem::path(file.toStdWString()));
+            const std::filesystem::path path(file.toStdWString());
+            if (mode_ == Mode::Banker) exportBankerCSV(safety_, path);
+            else if (mode_ == Mode::Detection) exportDetectionCSV(detection_, path);
+            else exportRecoveryCSV(recovery_, path);
             output_->appendPlainText("Đã lưu kết quả.");
         } catch (const std::exception &e) {
             output_->appendPlainText(QString("Lỗi: ") + e.what());
@@ -231,9 +253,15 @@ private:
         try {
             if (mode_ == Mode::Banker) {
                 const BankerInput in{readState(), read(second_, "Max")};
-                if (report(validateBankerInput(in)))
-                    output_->appendPlainText(
-                        "Dữ liệu hợp lệ. Chờ tích hợp banker.cpp (checkSafety).");
+                hasSafety_ = false;
+                if (!report(validateBankerInput(in))) return;
+                safety_ = checkSafety(in);
+                if (safety_.need.empty()) {
+                    output_->appendPlainText("Lỗi: dữ liệu không hợp lệ.");
+                    return;
+                }
+                hasSafety_ = true;
+                showSafety(in.state);
                 return;
             }
             const DetectionInput in{readState(), read(second_, "Request")};
@@ -241,9 +269,89 @@ private:
             detection_ = detectDeadlock(in);
             hasDetection_ = true;
             showDetection(in.state);
-            if (mode_ == Mode::Recovery)
+            if (mode_ == Mode::Recovery) refreshVictims(in.state);
+        } catch (const std::exception &e) {
+            output_->appendPlainText(QString("Lỗi: ") + e.what());
+        }
+    }
+
+    void showSafety(const ResourceState &s)
+    {
+        auto name = [&s](std::size_t i) {
+            return QString::fromStdString(s.processIds[i]);
+        };
+        output_->appendPlainText("Need = Max - Allocation:");
+        for (std::size_t i = 0; i < safety_.need.size(); ++i)
+            output_->appendPlainText("  " + name(i) + ": " + join(safety_.need[i]));
+        int step = 1;
+        for (const auto &t : safety_.trace) {
+            QStringList finish;
+            for (const bool done : t.finish) finish << (done ? "T" : "F");
+            output_->appendPlainText(
+                QString("Bước %1: %2, Work %3 → %4, Finish [%5]")
+                    .arg(step++)
+                    .arg(name(t.processIndex), join(t.workBefore),
+                         join(t.workAfter), finish.join(", ")));
+        }
+        if (!safety_.safe) {
+            output_->appendPlainText("KHÔNG AN TOÀN: không có chuỗi an toàn.");
+            return;
+        }
+        QStringList sequence;
+        for (std::size_t i : safety_.safeSequence) sequence << name(i);
+        output_->appendPlainText("AN TOÀN. Chuỗi an toàn: " + sequence.join(" → "));
+    }
+
+    // Gợi ý sẵn tiến trình deadlock đang giữ nhiều tài nguyên nhất.
+    void refreshVictims(const ResourceState &s)
+    {
+        victim_->clear();
+        for (const auto &id : s.processIds)
+            victim_->addItem(QString::fromStdString(id));
+        int best = -1;
+        Resource most = 0;
+        for (std::size_t i : detection_.deadlockedProcesses) {
+            Resource total = 0;
+            for (Resource x : s.allocation[i]) total += x;
+            const int row = static_cast<int>(i);
+            victim_->setItemText(row, victim_->itemText(row) + " (Deadlock)");
+            if (best < 0 || total > most) {
+                best = row;
+                most = total;
+            }
+        }
+        if (best >= 0) victim_->setCurrentIndex(best);
+    }
+
+    void terminateSelected()
+    {
+        output_->clear();
+        try {
+            const DetectionInput in{readState(), read(second_, "Request")};
+            if (!report(validateDetectionInput(in))) return;
+            const int row = victim_->currentIndex();
+            if (row < 0) {
+                output_->appendPlainText("Hãy bấm Chạy rồi chọn tiến trình.");
+                return;
+            }
+            const RecoveryResult result =
+                terminateProcess(in, static_cast<std::size_t>(row));
+            if (!result.success) {
                 output_->appendPlainText(
-                    "Phục hồi: chờ tích hợp recovery.cpp (terminateProcess).");
+                    "Từ chối: tiến trình này không bị deadlock.");
+                return;
+            }
+            show(result.stateAfter.state, result.stateAfter.request);
+            recovery_ = result;
+            detection_ = result.detectionAfter;
+            hasRecovery_ = hasDetection_ = true;
+            refreshVictims(result.stateAfter.state);
+            output_->appendPlainText(
+                QString("Đã kết thúc %1, thu hồi %2. Available mới: %3")
+                    .arg(QString::fromStdString(result.terminatedProcessId),
+                         join(result.releasedResources),
+                         join(result.stateAfter.state.available)));
+            showDetection(result.stateAfter.state);
         } catch (const std::exception &e) {
             output_->appendPlainText(QString("Lỗi: ") + e.what());
         }
