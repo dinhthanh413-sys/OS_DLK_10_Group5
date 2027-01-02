@@ -1,3 +1,7 @@
+<img width="1602" height="483" alt="image" src="https://github.com/user-attachments/assets/e3a5b007-431d-4405-964a-061667f45632" />
+<img width="1643" height="653" alt="Screenshot 2027-01-02 152628" src="https://github.com/user-attachments/assets/a47484e2-fce9-485b-abaa-383c2349d22e" />
+
+
 **Kết quả kiểm thử Recovery (02/01/2027)**
 - **Người thực hiện:** Lương Vũ Phúc Cường
 - **Mã nguồn:** nhánh `main`, commit `<điền kết quả git rev-parse --short HEAD>`
