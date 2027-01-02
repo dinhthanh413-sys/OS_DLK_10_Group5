@@ -3,11 +3,15 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <limits>
+#include <ostream>
 #include <stdexcept>
 #include <string>
+#include <system_error>
 #include <unordered_set>
+#include <utility>
 #include <vector>
 
 namespace osdlk {
@@ -465,6 +469,139 @@ void validateCommonState(
     checkMatrix(secondary, state, secondarySection, result);
 }
 
+std::string boolToString(bool value) {
+    return value ? "true" : "false";
+}
+
+std::string joinStrings(const std::vector<std::string>& values) {
+    std::string out;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (i > 0) {
+            out.push_back(';');
+        }
+        out += values[i];
+    }
+    return out;
+}
+
+std::string joinIndices(const std::vector<std::size_t>& values) {
+    std::string out;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (i > 0) {
+            out.push_back(';');
+        }
+        out += std::to_string(values[i]);
+    }
+    return out;
+}
+
+std::string joinVector(const Vector& values) {
+    std::string out;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (i > 0) {
+            out.push_back(';');
+        }
+        out += std::to_string(values[i]);
+    }
+    return out;
+}
+
+std::string joinBoolVector(const std::vector<bool>& values) {
+    std::string out;
+    for (std::size_t i = 0; i < values.size(); ++i) {
+        if (i > 0) {
+            out.push_back(';');
+        }
+        out += values[i] ? "true" : "false";
+    }
+    return out;
+}
+
+std::string escapeCsvValue(const std::string& value) {
+    const bool needsQuotes = value.find_first_of(",\"\n\r") != std::string::npos;
+    if (!needsQuotes) {
+        return value;
+    }
+
+    std::string escaped;
+    escaped.reserve(value.size() + 2);
+    escaped.push_back('"');
+    for (char ch : value) {
+        if (ch == '"') {
+            escaped.push_back('"');
+        }
+        escaped.push_back(ch);
+    }
+    escaped.push_back('"');
+    return escaped;
+}
+
+void writeCsvField(std::ostream& out, const std::string& field, const std::string& value) {
+    out << field << ',' << escapeCsvValue(value) << '\n';
+}
+
+void writeMatrixRows(std::ostream& out, const std::string& prefix, const Matrix& matrix) {
+    writeCsvField(out, prefix + "_row_count", std::to_string(matrix.size()));
+    for (std::size_t i = 0; i < matrix.size(); ++i) {
+        writeCsvField(out, prefix + "_row_" + std::to_string(i), joinVector(matrix[i]));
+    }
+}
+
+void writeTraceRows(
+    std::ostream& out,
+    const std::string& prefix,
+    const std::vector<TraceStep>& trace
+) {
+    writeCsvField(out, prefix + "_count", std::to_string(trace.size()));
+    for (std::size_t i = 0; i < trace.size(); ++i) {
+        const std::string stepPrefix = prefix + "_" + std::to_string(i);
+        writeCsvField(out, stepPrefix + "_process_index", std::to_string(trace[i].processIndex));
+        writeCsvField(out, stepPrefix + "_work_before", joinVector(trace[i].workBefore));
+        writeCsvField(out, stepPrefix + "_work_after", joinVector(trace[i].workAfter));
+        writeCsvField(out, stepPrefix + "_finish", joinBoolVector(trace[i].finish));
+    }
+}
+
+std::ofstream openOutputCsv(const std::filesystem::path& path) {
+    if (path.empty()) {
+        throw std::runtime_error("Output CSV path is empty");
+    }
+
+    std::error_code ec;
+    if (std::filesystem::is_directory(path, ec)) {
+        throw std::runtime_error("Output CSV path is a directory: " + path.string());
+    }
+
+    const std::filesystem::path parent = path.parent_path();
+    if (!parent.empty()) {
+        std::error_code parentEc;
+        if (!std::filesystem::exists(parent, parentEc) || parentEc) {
+            throw std::runtime_error(
+                "Output directory does not exist: " + parent.string()
+            );
+        }
+        if (!std::filesystem::is_directory(parent, parentEc)) {
+            throw std::runtime_error(
+                "Output parent path is not a directory: " + parent.string()
+            );
+        }
+    }
+
+    std::ofstream file(path, std::ios::binary | std::ios::trunc);
+    if (!file.is_open()) {
+        throw std::runtime_error("Cannot open CSV file for writing: " + path.string());
+    }
+
+    return file;
+}
+
+void finishOutputCsv(std::ofstream& file, const std::filesystem::path& path) {
+    file.flush();
+    if (!file.good()) {
+        throw std::runtime_error("I/O error while writing CSV file: " + path.string());
+    }
+}
+
 }
 
 ValidationResult validateBankerInput(const BankerInput& input) {
@@ -531,27 +668,59 @@ void exportBankerCSV(
     const SafetyResult& result,
     const std::filesystem::path& path
 ) {
-    (void)result;
-    (void)path;
-    throw std::runtime_error("exportBankerCSV is scheduled for 02/01/2027 and not implemented yet");
+    std::ofstream file = openOutputCsv(path);
+    writeCsvField(file, "field", "value");
+    writeCsvField(file, "safe", boolToString(result.safe));
+    writeCsvField(file, "safe_sequence", joinIndices(result.safeSequence));
+    writeMatrixRows(file, "need", result.need);
+    writeTraceRows(file, "trace", result.trace);
+    finishOutputCsv(file, path);
 }
 
 void exportDetectionCSV(
     const DetectionResult& result,
     const std::filesystem::path& path
 ) {
-    (void)result;
-    (void)path;
-    throw std::runtime_error("exportDetectionCSV is scheduled for 02/01/2027 and not implemented yet");
+    std::ofstream file = openOutputCsv(path);
+    writeCsvField(file, "field", "value");
+    writeCsvField(file, "has_deadlock", boolToString(result.hasDeadlock));
+    writeCsvField(file, "deadlocked_processes", joinIndices(result.deadlockedProcesses));
+    writeCsvField(file, "completion_sequence", joinIndices(result.completionSequence));
+    writeCsvField(file, "final_work", joinVector(result.finalWork));
+    writeCsvField(file, "finish", joinBoolVector(result.finish));
+    writeTraceRows(file, "trace", result.trace);
+    finishOutputCsv(file, path);
 }
 
 void exportRecoveryCSV(
     const RecoveryResult& result,
     const std::filesystem::path& path
 ) {
-    (void)result;
-    (void)path;
-    throw std::runtime_error("exportRecoveryCSV is scheduled for 02/01/2027 and not implemented yet");
+    std::ofstream file = openOutputCsv(path);
+    writeCsvField(file, "field", "value");
+    writeCsvField(file, "success", boolToString(result.success));
+    writeCsvField(file, "terminated_process_id", result.terminatedProcessId);
+    writeCsvField(file, "released_resources", joinVector(result.releasedResources));
+    writeCsvField(file, "state_after_process_ids", joinStrings(result.stateAfter.state.processIds));
+    writeCsvField(file, "state_after_resource_ids", joinStrings(result.stateAfter.state.resourceIds));
+    writeCsvField(file, "state_after_available", joinVector(result.stateAfter.state.available));
+    writeMatrixRows(file, "state_after_allocation", result.stateAfter.state.allocation);
+    writeMatrixRows(file, "state_after_request", result.stateAfter.request);
+    writeCsvField(file, "detection_after_has_deadlock", boolToString(result.detectionAfter.hasDeadlock));
+    writeCsvField(
+        file,
+        "detection_after_deadlocked_processes",
+        joinIndices(result.detectionAfter.deadlockedProcesses)
+    );
+    writeCsvField(
+        file,
+        "detection_after_completion_sequence",
+        joinIndices(result.detectionAfter.completionSequence)
+    );
+    writeCsvField(file, "detection_after_final_work", joinVector(result.detectionAfter.finalWork));
+    writeCsvField(file, "detection_after_finish", joinBoolVector(result.detectionAfter.finish));
+    writeTraceRows(file, "detection_after_trace", result.detectionAfter.trace);
+    finishOutputCsv(file, path);
 }
 
 }

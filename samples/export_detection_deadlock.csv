@@ -1,0 +1,11 @@
+field,value
+has_deadlock,true
+deadlocked_processes,1;2;3;4
+completion_sequence,0
+final_work,0;1;0
+finish,true;false;false;false;false
+trace_count,1
+trace_0_process_index,0
+trace_0_work_before,0;0;0
+trace_0_work_after,0;1;0
+trace_0_finish,true;false;false;false;false
