@@ -47,5 +47,5 @@ Trường hợp `detection_valid_deadlock.csv` (ban đầu deadlock `P1, P2, P3,
 Kết luận: hết deadlock, `finalWork = (7,2,6)`.
 
 **4. Phối hợp tích hợp GUI với Hà Anh Quân**
-- Đã gửi hướng dẫn gọi `terminateProcess()`, xử lý 3 nhánh kết quả (từ chối hủy, vẫn còn deadlock, hết deadlock), lưu ý dịch chỉ số sau khi xóa hàng và 4 kịch bản test GUI lúc `<điền giờ gửi thực tế>`.
+- Đã gửi hướng dẫn gọi `terminateProcess()` và bàn giao luồng cho Hà Anh Quân trước 15h, xử lý 3 nhánh kết quả (từ chối hủy, vẫn còn deadlock, hết deadlock), 
 - Kết quả kiểm thử trên GUI: Chờ bản kết nối GUI từ Hà Anh Quân
