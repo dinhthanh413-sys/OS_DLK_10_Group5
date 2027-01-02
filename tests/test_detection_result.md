@@ -1,7 +1,7 @@
 **Kết quả kiểm thử Deadlock Detection (02/01)**  
 - **Người thực hiện:** Nguyễn Hữu Cường  
 - **Mã nguồn:** nhánh `main`, commit `3887d64`  
-- **Môi trường đã chạy:** Windows, g++ 13.3.0
+- **Môi trường đã chạy:** Windows, MinGW g++ 15.2.0
 **1. Bảy test case (**`tests/test_detection.cpp`**)**  
   
 |  |  |  |  |  
